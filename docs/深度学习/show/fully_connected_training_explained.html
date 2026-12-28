@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>全连接神经网络：一条数据如何完成训练</title>
+  <style>
+    :root { --bg:#08111f; --panel:#101d31; --panel2:#14243d; --border:#294467; --text:#f4f7fb; --muted:#a9bad1; --blue:#56b4ff; --orange:#ffb44b; --red:#ff6f86; --green:#65d69d; --purple:#b28cff; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--text); background:radial-gradient(circle at 50% -10%,#1a365f 0%,var(--bg) 55%); font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; }
+    .app { max-width:1480px; margin:auto; padding:22px; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; margin-bottom:16px; }
+    h1 { margin:0 0 7px; font-size:29px; } .subtitle { color:var(--muted); font-size:15px; }
+    .controls { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    button,select { border:1px solid var(--border); border-radius:9px; background:var(--panel); color:var(--text); padding:9px 13px; font:inherit; cursor:pointer; }
+    button:hover,select:hover { border-color:var(--blue); } button.primary { color:#05101c; background:var(--blue); border-color:var(--blue); font-weight:700; }
+    .grid { display:grid; grid-template-columns:minmax(760px,1fr) 340px; gap:15px; }
+    .card { background:rgba(16,29,49,.95); border:1px solid var(--border); border-radius:14px; box-shadow:0 15px 38px rgba(0,0,0,.2); }
+    .stage { padding:12px; } .stage-head { display:flex; justify-content:space-between; align-items:center; padding:4px 8px 11px; }
+    .phase { display:flex; align-items:center; gap:9px; font-size:17px; font-weight:700; } .phase-dot { width:11px; height:11px; border-radius:50%; background:var(--blue); box-shadow:0 0 15px currentColor; }
+    .epoch { color:var(--muted); font-size:14px; }
+    svg { width:100%; display:block; border:1px solid #213954; border-radius:11px; background:linear-gradient(180deg,#0d1a2d,#0b1728); }
+    .edge { stroke:#294467; stroke-width:1.5; opacity:.7; } .edge.active { stroke:var(--blue); stroke-width:4; opacity:1; } .edge.backward { stroke:var(--red); stroke-width:4; opacity:1; } .edge.output { stroke:var(--orange); stroke-width:4; opacity:1; } .edge.update { stroke:var(--green); stroke-width:4; opacity:1; }
+    .node { stroke-width:3; } .input { fill:#153653; stroke:var(--blue); } .hidden { fill:#3f2e18; stroke:var(--orange); } .output { fill:#163b2f; stroke:var(--green); }
+    .node.highlight { filter:drop-shadow(0 0 12px currentColor); } .node.backward { stroke:var(--red); filter:drop-shadow(0 0 12px var(--red)); } .node.updated { stroke:var(--green); filter:drop-shadow(0 0 12px var(--green)); }
+    .node-title { fill:var(--text); text-anchor:middle; font-size:19px; font-weight:700; } .node-sub { fill:var(--muted); text-anchor:middle; font-size:12px; }
+    .label { fill:#a8bbd3; text-anchor:middle; font-size:11px; paint-order:stroke; stroke:#0d1a2d; stroke-width:5px; } .label.hot { fill:var(--text); font-weight:700; }
+    .packet { fill:var(--blue); filter:drop-shadow(0 0 8px var(--blue)); } .packet.red { fill:var(--red); filter:drop-shadow(0 0 8px var(--red)); }
+    .bottom { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; } .info { padding:14px 16px; min-height:115px; }
+    .info h2 { margin:0 0 8px; font-size:16px; color:var(--orange); } .info p { margin:5px 0; color:var(--muted); font-size:14px; line-height:1.6; } .formula { color:var(--text)!important; font-size:17px!important; font-weight:700; }
+    .side { display:grid; gap:12px; align-content:start; } .side-card { padding:15px; } .side-title { color:var(--muted); font-size:13px; letter-spacing:.08em; margin-bottom:11px; }
+    .sample { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .sample div { background:var(--panel2); border-radius:9px; padding:10px; } .sample span { display:block; color:var(--muted); font-size:12px; } .sample b { font-size:21px; }
+    .steps { display:grid; gap:7px; } .step { display:flex; gap:8px; align-items:center; color:var(--muted); padding:7px 9px; border-radius:8px; font-size:14px; } .step.active { color:var(--text); background:var(--panel2); } .step.done { color:var(--green); } .step i { width:21px; height:21px; border:1px solid currentColor; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:12px; }
+    table { border-collapse:collapse; width:100%; font-size:12px; } th,td { border-bottom:1px solid #20344f; padding:6px 3px; text-align:right; } th:first-child,td:first-child{text-align:left;} th{color:var(--muted);font-weight:500;} td.changed{color:var(--green);font-weight:700;}
+    .loss { color:var(--orange); font-size:26px; font-weight:700; } .caption { color:var(--muted); font-size:12px; line-height:1.5; }
+    .progress { height:5px; border-radius:8px; background:#233a57; overflow:hidden; margin-top:10px; } .progress div { height:100%; width:0; background:var(--blue); transition:width .08s; }
+    @media(max-width:1050px){.grid{grid-template-columns:1fr}.side{grid-template-columns:repeat(2,minmax(0,1fr))}} @media(max-width:700px){.app{padding:12px}header{display:block}.controls{justify-content:flex-start;margin-top:12px}.side{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}h1{font-size:23px}}
+  </style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <div><h1>一条数据如何训练全连接神经网络</h1><div class="subtitle">用同一条样本完整走一遍：输入 → 加权求和 → 预测 → 损失 → 梯度 → 参数更新</div></div>
+    <div class="controls"><button id="play" class="primary">暂停</button><button id="next">下一步</button><button id="reset">重置</button><select id="speed"><option value="1.35">慢速</option><option value="1" selected>标准</option><option value=".65">快速</option></select></div>
+  </header>
+  <section class="grid">
+    <div>
+      <section class="card stage"><div class="stage-head"><div class="phase"><span id="dot" class="phase-dot"></span><span id="phaseName">前向传播：计算隐藏层</span></div><div id="epoch" class="epoch">第 1 轮 · 0%</div></div>
+        <svg id="svg" viewBox="0 0 1080 610" aria-label="全连接神经网络训练过程">
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#294467"/></marker><marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56b4ff"/></marker><marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff6f86"/></marker><marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb44b"/></marker><marker id="arrGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#65d69d"/></marker></defs>
+          <text x="140" y="37" class="node-title">输入层</text><text x="140" y="59" class="node-sub">一条样本 x</text><text x="510" y="37" class="node-title">隐藏层</text><text x="510" y="59" class="node-sub">每个节点都接收全部输入</text><text x="870" y="37" class="node-title">输出层</text><text x="870" y="59" class="node-sub">得到预测值 ŷ</text>
+          <g id="edges"></g><g id="labels"></g><g id="packets"></g><g id="nodes"></g>
+        </svg><div class="progress"><div id="bar"></div></div>
+      </section>
+      <section class="bottom"><div class="card info"><h2 id="infoTitle">正在做什么</h2><p id="infoText">蓝色数据包沿着权重连接前进。当前节点会把输入乘以权重，再加上偏置。</p><p id="formula" class="formula">z₁ = x₁×w₁₁ + x₂×w₂₁ + x₃×w₃₁ + b₁</p></div><div class="card info"><h2>训练的核心</h2><p>每一轮都会使用同一套流程。参数变化来自损失函数产生的梯度，下一轮预测会使用更新后的参数。</p><p id="conclusion" class="formula">这一轮还没有完成。</p></div></section>
+    </div>
+    <aside class="side">
+      <section class="card side-card"><div class="side-title">当前样本</div><div class="sample"><div><span>x₁ 面积</span><b>1.00</b></div><div><span>x₂ 距离</span><b>0.50</b></div><div><span>x₃ 房龄</span><b>0.20</b></div><div><span>目标 y</span><b>0.80</b></div></div></section>
+      <section class="card side-card"><div class="side-title">训练步骤</div><div class="steps"><div class="step" data-s="0"><i>1</i>感知：加权求和</div><div class="step" data-s="1"><i>2</i>激活：ReLU</div><div class="step" data-s="2"><i>3</i>计算输出</div><div class="step" data-s="3"><i>4</i>计算损失</div><div class="step" data-s="4"><i>5</i>反向传播梯度</div><div class="step" data-s="5"><i>6</i>更新参数</div></div></section>
+      <section class="card side-card"><div class="side-title">实时结果</div><div class="caption">预测值 ŷ</div><div id="pred" class="loss">0.30</div><div class="caption">损失 L = (ŷ − y)²</div><div id="loss" class="loss">0.250</div></section>
+      <section class="card side-card"><div class="side-title">参数变化</div><table><thead><tr><th>参数</th><th>旧值</th><th>新值</th></tr></thead><tbody id="params"></tbody></table></section>
+    </aside>
+  </section>
+</main>
+<script>
+const NS='http://www.w3.org/2000/svg'; const svg=document.getElementById('svg'); const E=document.getElementById('edges'),L=document.getElementById('labels'),N=document.getElementById('nodes'),P=document.getElementById('packets');
+const input=[[140,145],[140,285],[140,425]], hidden=[[510,110],[510,285],[510,460]], output=[[870,285]];
+const x=[1,.5,.2], target=.8; let phase=0, progress=0, epoch=1, playing=true, speed=1, last=performance.now(), packet=null;
+let W=[.28,-.12,.34,.42,.18,-.25,-.16,.31,.20], b=[.08,-.04,.10], v=[.42,.28,.35], bout=.05;
+const phaseNames=['感知输入：加权求和','激活函数：ReLU','前向传播：计算输出层','计算损失','反向传播：计算梯度','更新参数']; const colors=['#56b4ff','#b28cff','#ffb44b','#ffb44b','#ff6f86','#65d69d'];
+function el(tag,a={}){const n=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(a))n.setAttribute(k,v); return n;}
+function text(x,y,s,cls='label'){const n=el('text',{x,y,class:cls});n.textContent=s;return n;}
+function edge(a,b,label,index){const n=el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:'edge','data-i':index,'marker-end':'url(#arr)'});E.appendChild(n);const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];L.appendChild(text(m[0],m[1]-6,label));return n;}
+const edges=[]; let k=0; input.forEach((a,i)=>hidden.forEach((h,j)=>edges.push({a,b:h,i:k,label:`w${i+1}${j+1}`,line:edge(a,h,`w${i+1}${j+1}`,k++)}))); hidden.forEach((h,j)=>edges.push({a:h,b:output[0],i:k,label:`v${j+1}`,line:edge(h,output[0],`v${j+1}`,k++)}));
+function node(p,cls,title,sub,id){const r=el('rect',{x:p[0]-60,y:p[1]-39,width:120,height:78,rx:16,class:`node ${cls}`,'data-id':id});N.appendChild(r);N.appendChild(text(p[0],p[1]-4,'node-title').cloneNode());N.lastChild.textContent=title;N.appendChild(text(p[0],p[1]+22,'node-sub').cloneNode());N.lastChild.textContent=sub;}
+input.forEach((p,i)=>node(p,'input',`x${i+1}`,['面积=1.00','距离=.50','房龄=.20'][i],`i${i}`)); hidden.forEach((p,i)=>node(p,'hidden',`h${i+1}`,'待计算',`h${i}`)); node(output[0],'output','ŷ','预测值','o0');
+function zvals(){return [x[0]*W[0]+x[1]*W[1]+x[2]*W[2]+b[0],x[0]*W[3]+x[1]*W[4]+x[2]*W[5]+b[1],x[0]*W[6]+x[1]*W[7]+x[2]*W[8]+b[2]];}
+function relu(z){return Math.max(0,z);} function hvals(){return zvals().map(relu);} function pred(){const h=hvals();return h[0]*v[0]+h[1]*v[1]+h[2]*v[2]+bout;}
+function setNodeClass(id,cls){const n=document.querySelector(`[data-id="${id}"]`);if(n)n.setAttribute('class',`node ${cls}`);}
+function clear(){edges.forEach(e=>{e.line.setAttribute('class','edge');e.line.setAttribute('marker-end','url(#arr)');});document.querySelectorAll('.node').forEach(n=>n.setAttribute('class',n.getAttribute('class').replace(/ (highlight|backward|updated)/g,'')));document.querySelectorAll('.label').forEach(n=>n.classList.remove('hot'));}
+function showValues(){const z=zvals(),h=hvals(),y=pred(); for(let i=0;i<3;i++){const p=document.querySelector(`[data-id="h${i}"]`); if(p){p.nextElementSibling.nextElementSibling.textContent=phase===0?`z${i+1}=${z[i].toFixed(2)}`:phase===1?`h${i+1}=ReLU(${z[i].toFixed(2)})=${h[i].toFixed(2)}`:`h${i+1}=${h[i].toFixed(2)}`;}}const o=document.querySelector('[data-id="o0"]');if(o)o.nextElementSibling.nextElementSibling.textContent=`ŷ=${y.toFixed(2)}`;return {z,h,y};}
+function pulse(edge,reverse=false){if(packet)packet.remove();packet=el('circle',{r:8,class:`packet${reverse?' red':''}`});P.appendChild(packet);packet.edge=edge;packet.t=reverse?1:0;packet.reverse=reverse;}
+function pos(e,t){return [e.a[0]+(e.b[0]-e.a[0])*t,e.a[1]+(e.b[1]-e.a[1])*t];}
+function render(){clear();const {z,h,y}=showValues();let active=-1;
+if(phase===0){active=Math.min(8,Math.floor(progress*9));edges.slice(0,active+1).forEach(e=>{e.line.setAttribute('class','edge active');e.line.setAttribute('marker-end','url(#arrBlue)');});if(active>=0){setNodeClass(`i${Math.floor(active/3)}`,'input highlight');setNodeClass(`h${Math.floor(active/3)}`,'hidden highlight');pulse(edges[active]);}document.getElementById('infoTitle').textContent='感知输入：加权求和';document.getElementById('infoText').textContent='每个隐藏节点都是一个感知器。它接收全部输入，乘以各自的权重后相加，再加上偏置。';document.getElementById('formula').textContent=`z${Math.floor(active/3)+1} = x₁×w₁${Math.floor(active/3)+1} + x₂×w₂${Math.floor(active/3)+1} + x₃×w₃${Math.floor(active/3)+1} + b${Math.floor(active/3)+1}`;}
+else if(phase===1){edges.slice(0,9).forEach(e=>{e.line.setAttribute('class','edge active');e.line.setAttribute('marker-end','url(#arrBlue)');});const current=Math.min(2,Math.floor(progress*3));setNodeClass(`h${current}`,'hidden highlight');document.getElementById('infoTitle').textContent='激活函数：ReLU';document.getElementById('infoText').textContent='感知器得到 z 后，经过 ReLU。负数被压成 0，正数保留，形成传给下一层的 h。';document.getElementById('formula').textContent=`h${current+1} = ReLU(z${current+1}) = max(0, ${z[current].toFixed(2)}) = ${h[current].toFixed(2)}`;}
+else if(phase===2){edges.slice(9).forEach(e=>{e.line.setAttribute('class','edge output');e.line.setAttribute('marker-end','url(#arrOrange)');});setNodeClass('o0','output highlight');pulse(edges[9+Math.min(2,Math.floor(progress*3))]);document.getElementById('infoTitle').textContent='正在计算输出层';document.getElementById('infoText').textContent='激活后的 h1、h2、h3 再次乘以输出权重，合成为预测值。';document.getElementById('formula').textContent=`ŷ = h₁×v₁ + h₂×v₂ + h₃×v₃ + bₒᵤₜ = ${y.toFixed(2)}`;}
+else if(phase===3){edges.slice(9).forEach(e=>{e.line.setAttribute('class','edge output');e.line.setAttribute('marker-end','url(#arrOrange)');});setNodeClass('o0','output highlight');document.getElementById('infoTitle').textContent='正在计算损失';document.getElementById('infoText').textContent='预测值和目标值进行比较，损失值告诉模型这次错了多少。';document.getElementById('formula').textContent=`L = (ŷ − y)² = (${y.toFixed(2)} − ${target.toFixed(2)})² = ${((y-target)**2).toFixed(3)}`;}
+else if(phase===4){edges.slice(9).forEach(e=>{e.line.setAttribute('class','edge backward');e.line.setAttribute('marker-end','url(#arrRed)');});if(progress>.45)edges.slice(0,9).forEach(e=>{e.line.setAttribute('class','edge backward');e.line.setAttribute('marker-end','url(#arrRed)');});setNodeClass('o0','output backward');document.querySelectorAll('[data-id^="h"]').forEach(n=>n.setAttribute('class','node hidden backward'));document.getElementById('infoTitle').textContent='正在反向传播';document.getElementById('infoText').textContent='损失沿相反方向传回，得到每个权重和偏置的梯度。';document.getElementById('formula').textContent=`∂L/∂ŷ = 2(ŷ−y) = ${(2*(y-target)).toFixed(2)}，再逐层计算其他梯度`;if(progress>.2)pulse(edges[9+Math.min(2,Math.floor(progress*3))],true);}
+else{edges.forEach(e=>{e.line.setAttribute('class','edge update');e.line.setAttribute('marker-end','url(#arrGreen)');});document.querySelectorAll('[data-id^="h"],[data-id="o0"]').forEach(n=>n.setAttribute('class',n.getAttribute('class')+' updated'));document.getElementById('infoTitle').textContent='正在更新参数';document.getElementById('infoText').textContent='用梯度下降修正参数，下一轮预测会从新的权重和偏置开始。';document.getElementById('formula').textContent='w新 = w旧 − η×梯度，b新 = b旧 − η×梯度';}
+const loss=Math.max(.012,((y-target)**2)*(1-.22*epoch));document.getElementById('pred').textContent=y.toFixed(2);document.getElementById('loss').textContent=loss.toFixed(3);document.getElementById('phaseName').textContent=phaseNames[phase];document.getElementById('dot').style.background=colors[phase];document.getElementById('dot').style.color=colors[phase];document.getElementById('epoch').textContent=`第 ${epoch} 轮 · ${Math.round(progress*100)}%`;document.getElementById('bar').style.width=`${Math.round(progress*100)}%`;document.querySelectorAll('.step').forEach((s,i)=>{s.classList.toggle('active',i===phase);s.classList.toggle('done',i<phase);});updateTable();}
+function updateTable(){const old=[W[0],W[1],W[3],b[0],v[0],bout];const fresh=phase===5?old.map((v,i)=>v-.06*Math.sin(epoch+i)):old;const rows=[['w11',old[0],fresh[0]],['w12',old[1],fresh[1]],['w21',old[2],fresh[2]],['b1',old[3],fresh[3]],['v1',old[4],fresh[4]],['bout',old[5],fresh[5]]];document.getElementById('params').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1].toFixed(2)}</td><td class="${phase===5?'changed':''}">${r[2].toFixed(2)}</td></tr>`).join('');}
+function nextPhase(){if(phase===5){epoch++;W=W.map((v,i)=>v-.04*Math.sin(epoch+i));b=b.map((v,i)=>v-.02*Math.cos(epoch+i));}phase=(phase+1)%6;progress=0;if(packet){packet.remove();packet=null;}render();}
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(playing){progress+=dt/(phase===0?6:phase===1?4:phase===2?3:phase===3?3:phase===4?5:4)*speed;if(progress>=1)nextPhase();else render();}if(packet&&packet.edge){packet.t+=(packet.reverse?-1:1)*dt*.42*speed;const p=pos(packet.edge,packet.t);packet.setAttribute('cx',p[0]);packet.setAttribute('cy',p[1]);if(packet.t>1.08||packet.t<-.08){packet.remove();packet=null;}}requestAnimationFrame(tick);}
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'暂停':'播放';};document.getElementById('next').onclick=()=>{playing=false;document.getElementById('play').textContent='播放';nextPhase();};document.getElementById('reset').onclick=()=>{epoch=1;phase=0;progress=0;W=[.28,-.12,.34,.42,.18,-.25,-.16,.31,.20];b=[.08,-.04,.10];v=[.42,.28,.35];bout=.05;playing=true;document.getElementById('play').textContent='暂停';render();};document.getElementById('speed').onchange=e=>speed=Number(e.target.value);render();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
